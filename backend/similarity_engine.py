@@ -1,11 +1,7 @@
 
 import re
-from sentence_transformers import SentenceTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
-
-
-# Load the sentence transformer model
-model = SentenceTransformer("all-MiniLM-L6-v2")
 
 
 def extract_keywords(text):
@@ -52,18 +48,25 @@ def recommend_similar_repositories(
 
         repository_texts.append(text)
 
-    # Generate normalized embeddings
-    query_embedding = model.encode(
-        [query],
-        normalize_embeddings=True
-    )
+    # Generate TF-IDF vectors
+    try:
+        vectorizer = TfidfVectorizer(
+            ngram_range=(1, 2),
+            stop_words="english",
+            sublinear_tf=True,
+            token_pattern=r"(?u)\b\w[\w+#.]*\b"
+        )
 
-    repository_embeddings = model.encode(
-        repository_texts,
-        normalize_embeddings=True
-    )
+        all_texts = [query] + repository_texts
+        embeddings = vectorizer.fit_transform(all_texts)
 
-    # Semantic similarity
+    except ValueError:
+        return []
+
+    query_embedding = embeddings[0:1]
+    repository_embeddings = embeddings[1:]
+
+    # Calculate similarity
     semantic_scores = cosine_similarity(
         query_embedding,
         repository_embeddings
@@ -90,7 +93,7 @@ def recommend_similar_repositories(
         else:
             keyword_score = 0
 
-        # Combine semantic and keyword scores
+        # Combine similarity and keyword scores
         final_score = (
             0.80 * float(semantic_score)
             + 0.20 * keyword_score
